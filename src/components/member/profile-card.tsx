@@ -7,7 +7,6 @@ export type CardMember = {
   year_left: number | null;
   relationship: string | null;
   region?: string | null;
-  level?: string | null;
   headline: string | null;
   profession: string | null;
   employer?: string | null;
@@ -65,7 +64,6 @@ export function ProfileCard({ m, photo, publicView = false }: { m: CardMember; p
             ["Regional cluster", publicView ? null : m.region],
             ["Stream", publicView ? null : m.stream],
             [(m.dorms?.length ?? 0) > 1 ? "Dormitories" : "Dormitory", publicView ? null : m.dorms?.join(", ") || null],
-            ["Membership level", publicView ? null : m.level],
           ]
             .filter(([, v]) => v)
             .map(([k, v]) => (

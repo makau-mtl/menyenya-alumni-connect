@@ -29,7 +29,8 @@ export async function createLogin(email: string): Promise<string> {
 export function registerInDb(userId: string, fullName: string, phone: string, yearLeft: number) {
   const answers = JSON.stringify({
     full_name: fullName, phone, phone_country: "KE", phone_whatsapp: true, category: "alumnus", year_left: yearLeft,
-    occupation_status: "employed", level: "Growth", county: "Nairobi", region: "Nairobi",
+    occupation_status: "employed", county: "Nairobi", region: "Nairobi",
+    declarations: { declaration: true, code_of_conduct: true, privacy: true },
     consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false },
   });
   sql(`select set_config('request.jwt.claim.sub', ${q(userId)}, false); set role authenticated; select public.complete_registration(${q(answers)}::jsonb); reset role;`);

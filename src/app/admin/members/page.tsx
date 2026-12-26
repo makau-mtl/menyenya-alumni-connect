@@ -20,7 +20,7 @@ type Row = {
   id: string; year_left: number | null; membership_status: string; registered_at: string | null; photo_path: string | null;
   deletion_requested_at: string | null; rejoin_until: string | null;
   relationship_to_school: string | null; persons: { id: string; full_name: string } | null;
-  member_categories: { key: string } | null; clusters: { name: string } | null; membership_levels: { name: string } | null;
+  member_categories: { key: string; name: string } | null; clusters: { name: string } | null;
 };
 
 export default async function AdminMembersPage({ searchParams }: Props) {
@@ -32,10 +32,10 @@ export default async function AdminMembersPage({ searchParams }: Props) {
 
   let members = staff.supabase
     .from("member_profiles")
-    .select("id, year_left, membership_status, registered_at, deletion_requested_at, rejoin_until, photo_path, relationship_to_school, persons!member_profiles_person_id_fkey(id, full_name), member_categories!inner(key), clusters!inner(name), membership_levels(name)")
+    .select("id, year_left, membership_status, registered_at, deletion_requested_at, rejoin_until, photo_path, relationship_to_school, persons!member_profiles_person_id_fkey(id, full_name), member_categories!inner(key, name), clusters!inner(name)")
     .order("registered_at", { ascending: false, nullsFirst: false })
     .limit(300);
-  if (q.category === "alumnus" || q.category === "friend") members = members.eq("member_categories.key", q.category);
+  if (q.category && ["alumnus", "young", "life", "friend", "honorary"].includes(q.category)) members = members.eq("member_categories.key", q.category);
   if (q.status && statusLabel[q.status]) members = members.eq("membership_status", q.status);
   if (q.region) members = members.eq("clusters.name", q.region);
 
@@ -146,8 +146,10 @@ export default async function AdminMembersPage({ searchParams }: Props) {
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
             {filterLink("category", undefined, "Everyone")}
-            {filterLink("category", "alumnus", "Alumni")}
-            {filterLink("category", "friend", "Friends")}
+            {filterLink("category", "alumnus", "Ordinary")}
+            {filterLink("category", "young", "Young")}
+            {filterLink("category", "life", "Life")}
+            {filterLink("category", "friend", "Associate")}
             <span className="mx-1 w-px bg-border" />
             {filterLink("status", "registered", "Waiting for confirmation")}
             {filterLink("status", "verified", "Verified")}
@@ -167,7 +169,7 @@ export default async function AdminMembersPage({ searchParams }: Props) {
           ) : (
             <Table>
               <TableHeader>
-                <TableRow><TableHead>Name</TableHead><TableHead>Class or connection</TableHead><TableHead>Region</TableHead><TableHead>Level</TableHead><TableHead>Standing</TableHead><TableHead>Status</TableHead><TableHead>Registered</TableHead></TableRow>
+                <TableRow><TableHead>Name</TableHead><TableHead>Class or connection</TableHead><TableHead>Region</TableHead><TableHead>Category</TableHead><TableHead>Standing</TableHead><TableHead>Status</TableHead><TableHead>Registered</TableHead></TableRow>
               </TableHeader>
               <TableBody>
                 {list.map((m) => {
@@ -177,7 +179,7 @@ export default async function AdminMembersPage({ searchParams }: Props) {
                       <TableCell className="font-semibold">{m.persons?.full_name}</TableCell>
                       <TableCell>{m.member_categories?.key === "alumnus" ? `Class of ${m.year_left}` : `Friend: ${m.relationship_to_school ?? ""}`}</TableCell>
                       <TableCell>{m.clusters?.name}</TableCell>
-                      <TableCell>{m.membership_levels?.name ?? "—"}</TableCell>
+                      <TableCell>{m.member_categories?.name ?? "—"}</TableCell>
                       <TableCell>{st === "active" ? <Pill tone="good">Active</Pill> : st === "inactive" ? <Pill>Inactive</Pill> : "—"}</TableCell>
                       <TableCell className="whitespace-normal">
                         <Pill tone={m.membership_status === "registered" ? "warn" : m.membership_status === "terminated" ? "bad" : "good"}>{statusLabel[m.membership_status] ?? m.membership_status}</Pill>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { membershipLevels } from "@/content/site";
+import { formatKes } from "@/lib/money";
 import { SitePhoto } from "@/components/site-photo";
 import { SignInOptions } from "@/components/sign-in-options";
 import { buttonClass } from "@/components/ui";
@@ -67,6 +67,41 @@ async function StartPanel({ invite }: { invite?: string }) {
   );
 }
 
+async function MembershipCategories() {
+  const { categories, foundingPlacesLeft } = await getPickLists();
+  if (!categories.length) return null;
+  return (
+    <section className="section pt-20">
+      <h2 className="text-3xl font-bold sm:text-4xl">Ways to be a member</h2>
+      <p className="mt-3 max-w-2xl text-lg text-ink-soft">
+        Choose one when you register. Membership runs from January to December and starts as soon as you pay.
+        Associate membership for friends of the school opens after the first annual general meeting.
+      </p>
+      <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {categories.map((c) => (
+          <li key={c.key} className="rounded-xl border border-line bg-surface p-6">
+            <h3 className="text-2xl font-bold">{c.name}</h3>
+            {c.feeType !== "none" && (
+              <p className="mt-1 font-semibold">
+                {formatKes(c.feeAmount)} {c.feeType === "annual" ? "a year" : "once"}
+              </p>
+            )}
+            {c.description && <p className="mt-2 text-ink-soft">{c.description}</p>}
+            {c.foundingContribution > 0 && foundingPlacesLeft > 0 && (
+              <p className="mt-3 text-sm text-ink-soft">Founding members also give a one-off {formatKes(c.foundingContribution)}.</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {foundingPlacesLeft > 0 && (
+        <p className="mt-6 max-w-2xl text-ink-soft">
+          The first 100 paid-up members are the association&rsquo;s founding members. {foundingPlacesLeft} places are left.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default async function JoinPage({ searchParams }: Props) {
   const { invite } = await searchParams;
   return (
@@ -116,21 +151,7 @@ export default async function JoinPage({ searchParams }: Props) {
         ))}
       </section>
 
-      <section className="section pt-20">
-        <h2 className="text-3xl font-bold sm:text-4xl">Membership levels for alumni</h2>
-        <p className="mt-3 max-w-2xl text-lg text-ink-soft">
-          Levels follow where you are in life, not age. We suggest one when you register, and you can change it at any
-          time. Friends of the alumni join as friends, without a level.
-        </p>
-        <ol className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {membershipLevels.map((l) => (
-            <li key={l.name} className="rounded-xl border border-line bg-surface p-6">
-              <h3 className="text-2xl font-bold">{l.name}</h3>
-              <p className="mt-2 text-ink-soft">{l.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      {isSupabaseConfigured && <MembershipCategories />}
     </>
   );
 }

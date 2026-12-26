@@ -116,13 +116,20 @@ describe("registration helpers", () => {
     expect(toInternational("ZZ", "612345678")).toBeNull();
   });
 
-  it("suggests a level but never Impact", async () => {
-    const { suggestLevel } = await import("@/lib/registration");
-    expect(suggestLevel(2024, "employed", 2026)).toBe("Foundation");
-    expect(suggestLevel(2010, "studying", 2026)).toBe("Foundation");
-    expect(suggestLevel(2015, "employed", 2026)).toBe("Launch");
-    expect(suggestLevel(1998, "business", 2026)).toBe("Growth");
-    expect(suggestLevel(1990, "seeking", 2026)).toBe("Launch");
-    expect(suggestLevel(null, "employed", 2026)).toBeNull();
+  it("treats Ordinary, Young and Life as alumni, and needs every declaration", async () => {
+    const { isAlumniCategory, registrationSchema } = await import("@/lib/registration");
+    expect(["alumnus", "young", "life"].every(isAlumniCategory)).toBe(true);
+    expect(isAlumniCategory("friend")).toBe(false);
+    const base = {
+      full_name: "Grace Kerubo", phone: "+254712000111", phone_country: "KE", phone_whatsapp: true,
+      category: "young", year_left: 2024, admission_year: null, class_or_stream: "", relationship: "",
+      county: "Nairobi", region: "Nairobi", occupation_status: "studying", invite: null,
+      declarations: { declaration: true, code_of_conduct: true, privacy: true },
+      consents: { membership_data: true, email_updates: false, whatsapp_updates: false, directory_listing: true, public_profile: false },
+    };
+    expect(registrationSchema.safeParse(base).success).toBe(true);
+    const noCode = registrationSchema.safeParse({ ...base, declarations: { declaration: true, privacy: true } });
+    expect(noCode.success).toBe(false);
+    expect(registrationSchema.safeParse({ ...base, year_left: null }).success).toBe(false);
   });
 });

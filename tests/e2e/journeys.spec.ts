@@ -15,15 +15,15 @@ test("a new alumnus registers", async ({ page }) => {
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.locator("#field-yearLeft").selectOption("2010");
+  await page.locator("#field-occupation").check();
   await page.getByRole("button", { name: "Continue" }).click();
 
   await page.locator("#field-county").selectOption("Kisii");
   await page.getByRole("button", { name: "Continue" }).click();
 
-  await page.locator("#field-occupation").check();
-  await page.locator("#field-level").check();
-  await page.getByRole("button", { name: "Continue" }).click();
-
+  await page.locator("#field-declaration").check();
+  await page.locator("#field-code_of_conduct").check();
+  await page.locator("#field-privacy").check();
   await page.locator("#field-membership_data").check();
   await page.getByRole("button", { name: "Finish registration" }).click();
   await expect(page).toHaveURL(/\/(join\/welcome|app)/, { timeout: 20_000 });

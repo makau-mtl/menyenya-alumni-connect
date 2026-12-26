@@ -14,13 +14,13 @@ export default async function WelcomePage() {
   if (!member) redirect("/join");
   if (!member.registered) redirect("/join/steps");
 
-  const { data: dues } = await member.supabase
+  const { data: dueRows } = await member.supabase
     .from("membership_dues")
-    .select("reference, amount, fee_type, status")
+    .select("reference, amount, fee_type, due_for, status")
     .eq("status", "pending")
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order("created_at");
+  const dues = dueRows ?? [];
+  const total = dues.reduce((sum, d) => sum + Number(d.amount), 0);
   const first = member.fullName?.split(" ")[0];
 
   return (
@@ -29,20 +29,27 @@ export default async function WelcomePage() {
       <p className="inline-block rounded-full bg-tea-tint px-3 py-1 text-sm font-semibold text-tea">Registration complete</p>
       <h1 className="mt-4 text-4xl font-bold sm:text-5xl">Welcome to the association{first ? `, ${first}` : ""}</h1>
       <p className="mt-5 text-lg text-ink-soft">
-        You&rsquo;re on the register. Your class rep will confirm your details, and you&rsquo;ll hear about events and news
-        in your class and region.
+        You&rsquo;re on the register. {dues.length ? "Your membership starts as soon as you pay. " : ""}You&rsquo;ll hear
+        about events and news in your class and region.
       </p>
 
-      {dues && (
+      {dues.length > 0 && (
         <div className="mt-8 rounded-xl border-2 border-gold bg-gold-tint p-6">
-          <h2 className="text-xl font-bold">Your membership fee</h2>
-          <p className="mt-2">
-            {formatKes(Number(dues.amount))}
-            {dues.fee_type === "annual" ? " for this year" : ""}. Use reference <strong>{dues.reference}</strong> when you pay.
-          </p>
+          <h2 className="text-xl font-bold">What to pay</h2>
+          <ul className="mt-3 flex flex-col gap-1">
+            {dues.map((d) => (
+              <li key={d.reference} className="flex flex-wrap justify-between gap-2">
+                <span>{d.due_for === "Founding contribution" ? "Founding contribution (one-off)" : d.fee_type === "annual" ? `Membership fee for ${d.due_for}` : d.due_for}</span>
+                <span className="font-semibold">{formatKes(Number(d.amount))}</span>
+              </li>
+            ))}
+          </ul>
+          {dues.length > 1 && (
+            <p className="mt-2 flex justify-between border-t border-gold/60 pt-2 font-bold"><span>Total</span><span>{formatKes(total)}</span></p>
+          )}
+          <p className="mt-3">Use reference <strong>{dues[0].reference}</strong> when you pay.</p>
           <p className="mt-2 text-sm">
-            Payment details for the association&rsquo;s account will be shared here once they are confirmed. Never pay to a
-            personal number.
+            Payment by M-Pesa to the association&rsquo;s Paybill will be shown here once it is ready. Never pay to a personal number.
           </p>
         </div>
       )}

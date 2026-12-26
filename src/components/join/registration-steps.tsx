@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from
 import { finishRegistration } from "@/app/join/actions";
 import type { PickLists } from "@/lib/members/pick-lists";
 import { phoneCountries, toInternational } from "@/lib/phone";
-import { friendRelationships, occupationOptions, suggestLevel, type Occupation } from "@/lib/registration";
+import { friendRelationships, occupationOptions, type Occupation } from "@/lib/registration";
 import { formatKes } from "@/lib/money";
 import { Field, buttonClass, inputClass } from "@/components/ui";
 import { InfoTip } from "./info-tip";
@@ -15,7 +15,7 @@ type Answers = {
   phoneCountry: string;
   phone: string;
   whatsapp: boolean;
-  category: "alumnus" | "friend" | "";
+  category: string;
   yearLeft: string;
   admissionYear: string;
   classOrStream: string;
@@ -24,17 +24,16 @@ type Answers = {
   county: string;
   region: string;
   occupation: Occupation | "";
-  level: string;
+  declarations: { declaration: boolean; code_of_conduct: boolean; privacy: boolean };
   consents: { membership_data: boolean; email_updates: boolean; whatsapp_updates: boolean; directory_listing: boolean; public_profile: boolean };
 };
 
-type StepKey = "you" | "link" | "place" | "level" | "finish";
+type StepKey = "you" | "link" | "place" | "finish";
 const stepTitles: Record<StepKey, string> = {
   you: "About you",
   link: "Your Menyenya link",
   place: "Where you live",
-  level: "Membership level",
-  finish: "Consents and finish",
+  finish: "Declarations and finish",
 };
 
 type Props = {
@@ -90,10 +89,12 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
       county: "",
       region: "",
       occupation: "",
-      level: "",
+      declarations: { declaration: false, code_of_conduct: false, privacy: false },
       consents: { membership_data: false, email_updates: false, whatsapp_updates: false, directory_listing: false, public_profile: false },
     };
-    return saved ? { ...base, ...saved, consents: { ...base.consents, ...saved.consents } } : base;
+    return saved
+      ? { ...base, ...saved, consents: { ...base.consents, ...saved.consents }, declarations: { ...base.declarations, ...saved.declarations } }
+      : base;
   });
   const [step, setStep] = useState(() => Number(load(`${storageKey}:step`) ?? 0));
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -102,7 +103,7 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
   const headingRef = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
 
-  const steps: StepKey[] = answers.category === "friend" ? ["you", "link", "place", "finish"] : ["you", "link", "place", "level", "finish"];
+  const steps: StepKey[] = ["you", "link", "place", "finish"];
   const current = steps[Math.min(step, steps.length - 1)];
 
   useEffect(() => save(storageKey, answers), [storageKey, answers]);
@@ -118,14 +119,15 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
 
   const set = <K extends keyof Answers>(key: K, value: Answers[K]) => setAnswers((a) => ({ ...a, [key]: value }));
   const yearLeft = answers.yearLeft ? Number(answers.yearLeft) : null;
-  const suggested = suggestLevel(yearLeft, answers.occupation || null);
   const phoneE164 = toInternational(answers.phoneCountry, answers.phone);
-  const chosenLevel = lists.levels.find((l) => l.name === answers.level);
-  const fee = !lists.feesOn
-    ? null
-    : answers.category === "friend"
-      ? lists.friendFee.amount > 0 && lists.friendFee.type !== "none" ? { amount: lists.friendFee.amount, type: lists.friendFee.type } : null
-      : chosenLevel && chosenLevel.feeAmount > 0 && chosenLevel.feeType !== "none" ? { amount: chosenLevel.feeAmount, type: chosenLevel.feeType } : null;
+  const chosen = lists.categories.find((c) => c.key === answers.category);
+  const isAlumni = chosen?.isAlumni ?? false;
+  const thisYear = new Date().getFullYear();
+  const tooLongForYoung = Boolean(chosen?.maxYearsSinceLeaving && yearLeft && yearLeft < thisYear - chosen.maxYearsSinceLeaving);
+  const founding = lists.feesOn && chosen && chosen.foundingContribution > 0 && lists.foundingPlacesLeft > 0 ? chosen.foundingContribution : 0;
+  const fee = lists.feesOn && chosen && chosen.feeAmount > 0 && chosen.feeType !== "none" ? { amount: chosen.feeAmount, type: chosen.feeType } : null;
+  const feeText = (c: { feeAmount: number; feeType: string }) =>
+    c.feeAmount > 0 && c.feeType !== "none" ? `${formatKes(c.feeAmount)}${c.feeType === "annual" ? " a year" : " once"}` : "No fee";
 
   function check(key: StepKey): Record<string, string> {
     const e: Record<string, string> = {};
@@ -135,8 +137,10 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
       if (!phoneE164) e.phone = a.phoneCountry === "KE" ? "Enter a Kenyan number, for example 0712 345 678." : "Enter the number with its country code, for example +44 7700 900123.";
       if (!a.category) e.category = "Choose one.";
     } else if (key === "link") {
-      if (a.category === "alumnus") {
+      if (isAlumni) {
         if (!a.yearLeft) e.yearLeft = "Choose the year you left.";
+        else if (tooLongForYoung) e.yearLeft = `Young membership is for those who left in the last ${chosen?.maxYearsSinceLeaving} years. Go back and choose Ordinary.`;
+        if (!a.occupation) e.occupation = "Choose one.";
         if (a.admissionYear && yearLeft && (Number(a.admissionYear) > yearLeft || Number(a.admissionYear) < yearLeft - 8)) {
           e.admissionYear = "Check this year: it should be before the year you left.";
         }
@@ -147,10 +151,10 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
     } else if (key === "place") {
       if (!a.county) e.county = "Choose your county, or Outside Kenya.";
       if (!a.region) e.region = "Choose your region.";
-    } else if (key === "level") {
-      if (!a.occupation) e.occupation = "Choose one.";
-      if (!a.level) e.level = "Choose a level.";
     } else if (key === "finish") {
+      if (!a.declarations.declaration) e.declaration = "Please confirm the declaration.";
+      if (!a.declarations.code_of_conduct) e.code_of_conduct = "Please accept the code of conduct.";
+      if (!a.declarations.privacy) e.privacy = "Please confirm you have read the privacy policy.";
       if (!a.consents.membership_data) e.membership_data = "Please agree to the processing of your personal data. Without it we can't register you.";
     }
     return e;
@@ -181,16 +185,16 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
         phone: phoneE164 ?? "",
         phone_country: a.phoneCountry,
         phone_whatsapp: a.whatsapp,
-        category: a.category as "alumnus" | "friend",
-        year_left: a.category === "alumnus" ? yearLeft : null,
-        admission_year: a.category === "alumnus" && a.admissionYear ? Number(a.admissionYear) : null,
-        class_or_stream: a.category === "alumnus" ? a.classOrStream : "",
-        relationship: a.category === "friend" ? (a.relationship === "Other" ? a.relationshipOther.trim() : a.relationship) : "",
+        category: a.category as "alumnus" | "young" | "life" | "friend" | "honorary",
+        year_left: isAlumni ? yearLeft : null,
+        admission_year: isAlumni && a.admissionYear ? Number(a.admissionYear) : null,
+        class_or_stream: isAlumni ? a.classOrStream : "",
+        relationship: !isAlumni ? (a.relationship === "Other" ? a.relationshipOther.trim() : a.relationship) : "",
         county: a.county,
         region: a.region,
-        occupation_status: a.category === "alumnus" ? (a.occupation || null) : null,
-        level: a.category === "alumnus" ? a.level || null : null,
+        occupation_status: isAlumni ? (a.occupation || null) : null,
         invite: invite?.token ?? null,
+        declarations: { declaration: true, code_of_conduct: true, privacy: true },
         consents: { ...a.consents, membership_data: true, directory_listing: true },
       });
       // Success redirects to the welcome page; we only get here if something needs fixing.
@@ -269,24 +273,34 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
               </label>
             </div>
             <fieldset className="flex flex-col gap-3">
-              <legend className="mb-1 font-semibold">I am</legend>
-              {[
-                { v: "alumnus", t: "A former student of Menyenya", d: "Alumnus or alumna" },
-                { v: "friend", t: "A friend of the alumni", d: "Parent, teacher, neighbour or supporter of the school" },
-              ].map((o) => (
-                <label key={o.v} className={radioCard(answers.category === o.v)}>
-                  <input id={o.v === "alumnus" ? "field-category" : undefined} type="radio" name="category" checked={answers.category === o.v}
-                    onChange={() => set("category", o.v as Answers["category"])} className="mt-1 size-4 accent-tea" />
-                  <span><span className="block font-semibold">{o.t}</span><span className="text-sm text-ink-soft">{o.d}</span></span>
+              <legend className="mb-1 font-semibold">Membership category</legend>
+              {lists.categories.map((c, i) => (
+                <label key={c.key} className={radioCard(answers.category === c.key)}>
+                  <input id={i === 0 ? "field-category" : undefined} type="radio" name="category" checked={answers.category === c.key}
+                    onChange={() => set("category", c.key)} className="mt-1 size-4 accent-tea" />
+                  <span className="flex-1">
+                    <span className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-semibold">{c.name}</span>
+                      <span className="text-sm font-semibold">{feeText(c)}</span>
+                    </span>
+                    <span className="block text-sm text-ink-soft">{c.description}</span>
+                  </span>
                 </label>
               ))}
               {err("category") && <p className="text-sm font-semibold text-alert">{err("category")}</p>}
+              {lists.foundingPlacesLeft > 0 && (
+                <p className="text-sm text-ink-soft">
+                  The first 100 paid-up members are recognised as <strong>founding members</strong>, with a one-off founding
+                  contribution. {lists.foundingPlacesLeft} places left.
+                </p>
+              )}
+              <p className="text-sm text-ink-soft">Spouses and friends of the school will be able to join as Associate members after the first AGM.</p>
             </fieldset>
             <p className="text-sm text-ink-soft">Signed in as {email}.</p>
           </>
         )}
 
-        {current === "link" && answers.category === "alumnus" && (
+        {current === "link" && isAlumni && (
           <>
             <Field label="Year you left Menyenya" name="field-yearLeft" hint="This puts you in your class group." error={err("yearLeft")}>
               <select id="field-yearLeft" value={answers.yearLeft} onChange={(e) => set("yearLeft", e.target.value)}
@@ -306,10 +320,23 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
               <input id="field-classOrStream" value={answers.classOrStream} maxLength={60} onChange={(e) => set("classOrStream", e.target.value)}
                 className={`${inputClass} sm:max-w-xs`} />
             </Field>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 font-semibold">What do you do now?</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {occupationOptions.map((o, i) => (
+                  <label key={o.value} className={radioCard(answers.occupation === o.value)}>
+                    <input id={i === 0 ? "field-occupation" : undefined} type="radio" name="occupation" checked={answers.occupation === o.value}
+                      onChange={() => set("occupation", o.value)} className="mt-1 size-4 accent-tea" />
+                    <span className="font-semibold">{o.label}</span>
+                  </label>
+                ))}
+              </div>
+              {err("occupation") && <p className="text-sm font-semibold text-alert">{err("occupation")}</p>}
+            </fieldset>
           </>
         )}
 
-        {current === "link" && answers.category === "friend" && (
+        {current === "link" && !isAlumni && (
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 font-semibold">How are you connected to the school?</legend>
             <div className="grid gap-2 sm:grid-cols-2">
@@ -364,72 +391,17 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
           </>
         )}
 
-        {current === "level" && (
-          <>
-            <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 font-semibold">What do you do now?</legend>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {occupationOptions.map((o, i) => (
-                  <label key={o.value} className={radioCard(answers.occupation === o.value)}>
-                    <input id={i === 0 ? "field-occupation" : undefined} type="radio" name="occupation" checked={answers.occupation === o.value}
-                      onChange={() => {
-                        const s = suggestLevel(yearLeft, o.value);
-                        setAnswers((a) => ({ ...a, occupation: o.value, level: a.level || s || "" }));
-                      }}
-                      className="mt-1 size-4 accent-tea" />
-                    <span className="font-semibold">{o.label}</span>
-                  </label>
-                ))}
-              </div>
-              {err("occupation") && <p className="text-sm font-semibold text-alert">{err("occupation")}</p>}
-            </fieldset>
-
-            {answers.occupation && (
-              <fieldset className="flex flex-col gap-3">
-                <legend className="mb-1 font-semibold">Your membership level</legend>
-                <p className="text-sm text-ink-soft">
-                  Levels follow where you are in life, not age. {suggested ? `We suggest ${suggested}; ` : ""}choose the one that fits.
-                  You can change it later.
-                </p>
-                {lists.levels.map((l, i) => (
-                  <label key={l.name} className={radioCard(answers.level === l.name)}>
-                    <input id={i === 0 ? "field-level" : undefined} type="radio" name="level" checked={answers.level === l.name}
-                      onChange={() => set("level", l.name)} className="mt-1 size-4 accent-tea" />
-                    <span className="flex-1">
-                      <span className="flex flex-wrap items-center gap-2 font-semibold">
-                        {l.name}
-                        {suggested === l.name && <span className="rounded-full bg-gold px-2 py-0.5 text-xs font-bold text-ink">Suggested</span>}
-                      </span>
-                      <span className="block text-sm text-ink-soft">{l.description}</span>
-                    </span>
-                    <InfoTip label={`About ${l.name}`}>
-                      <span className="block font-semibold">{l.name}</span>
-                      <span className="mt-1 block">{l.description}</span>
-                      {l.offers && <span className="mt-2 block">{l.offers}</span>}
-                      <span className="mt-2 block">{l.canMentor ? "You can offer to mentor others." : l.canRequestMentor ? "You can ask for a mentor." : ""}</span>
-                      <span className="mt-2 block text-ink-soft">
-                        {lists.feesOn && l.feeAmount > 0 ? `Fee: ${formatKes(l.feeAmount)}${l.feeType === "annual" ? " a year" : " once"}.` : "No fee for now."}
-                      </span>
-                    </InfoTip>
-                  </label>
-                ))}
-                {err("level") && <p className="text-sm font-semibold text-alert">{err("level")}</p>}
-              </fieldset>
-            )}
-          </>
-        )}
-
         {current === "finish" && (
           <>
             <dl className="grid gap-x-6 gap-y-3 rounded-xl border border-line bg-surface p-5 text-[0.95rem] sm:grid-cols-[auto_1fr]">
               {[
                 ["Name", answers.fullName, 0],
                 ["Phone", phoneE164 ?? answers.phone, 0],
-                answers.category === "alumnus"
+                ["Membership", chosen?.name ?? "", 0],
+                isAlumni
                   ? ["Class", `Class of ${answers.yearLeft}${answers.classOrStream ? `, ${answers.classOrStream}` : ""}`, 1]
                   : ["Connection", answers.relationship === "Other" ? answers.relationshipOther : answers.relationship, 1],
                 ["Lives in", `${answers.county} (${answers.region})`, 2],
-                ...(answers.category === "alumnus" ? [["Level", answers.level, 3] as const] : []),
               ].map(([k, v, s]) => (
                 <div key={String(k)} className="contents">
                   <dt className="font-semibold">{k}</dt>
@@ -442,6 +414,39 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
                 </div>
               ))}
             </dl>
+
+            <fieldset className="flex flex-col gap-4">
+              <legend className="mb-1 font-semibold">Declarations</legend>
+              {[
+                {
+                  k: "declaration" as const,
+                  t: isAlumni ? "I am a former student of Menyenya SDA High School" : "I am a friend of Menyenya SDA High School",
+                  d: "And I subscribe to the association\u2019s values, including its Seventh-day Adventist heritage. A false declaration is dealt with under the code of conduct.",
+                },
+                {
+                  k: "code_of_conduct" as const,
+                  t: "I accept the code of conduct",
+                  d: <>Read the <Link href="/code-of-conduct" target="_blank" className="underline">code of conduct</Link>.</>,
+                },
+                {
+                  k: "privacy" as const,
+                  t: "I have read the privacy policy",
+                  d: <>Read the <Link href="/privacy" target="_blank" className="underline">privacy policy</Link>.</>,
+                },
+              ].map((c) => (
+                <div key={c.k}>
+                  <label className="flex items-start gap-3">
+                    <input id={`field-${c.k}`} type="checkbox" checked={answers.declarations[c.k]}
+                      onChange={(e) => set("declarations", { ...answers.declarations, [c.k]: e.target.checked })} className="mt-1.5 size-4 accent-tea" />
+                    <span>
+                      <span className="font-semibold">{c.t}</span>
+                      <span className="block text-sm text-ink-soft">{c.d}</span>
+                    </span>
+                  </label>
+                  {err(c.k) && <p className="mt-1 text-sm font-semibold text-alert">{err(c.k)}</p>}
+                </div>
+              ))}
+            </fieldset>
 
             <fieldset className="flex flex-col gap-4">
               <legend className="mb-1 font-semibold">Your choices</legend>
@@ -465,8 +470,9 @@ function Steps({ lists, defaultName, email, storageKey, invite, adminTesting }: 
 
             {fee && (
               <p className="rounded-md bg-gold-tint p-4">
-                A membership fee of <strong>{formatKes(fee.amount)}</strong>{fee.type === "annual" ? " a year" : ""} applies. You&rsquo;ll
-                see how to pay on the next screen.
+                Your {chosen?.name.toLowerCase()} fee is <strong>{formatKes(fee.amount)}</strong>{fee.type === "annual" ? " a year" : " once"}
+                {founding > 0 && <>, plus a one-off founding contribution of <strong>{formatKes(founding)}</strong> while founding places last</>}.
+                Your membership starts as soon as you pay. You&rsquo;ll see how to pay on the next screen.
               </p>
             )}
           </>

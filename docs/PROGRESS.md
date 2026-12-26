@@ -1,5 +1,21 @@
 # Progress
 
+## 26 December 2026: membership categories and fees (Part 1 of the December work)
+
+Approved by the committee's December poll (fees as proposed; 12 of 24 voted, all in favour) and the product owner.
+- **Categories replace levels.** Ordinary (KES 2,000 a year), Young (KES 500 a year, for alumni who left in the last 5 years), Life (KES 30,000 once). Associate (KES 1,500) and Honorary are set up but stay closed until the first AGM amends the constitution. The old Foundation/Launch/Growth/Impact levels are switched off (kept, not deleted).
+- **Mentoring:** no longer tied to levels. Any member can offer to mentor or ask for a mentor.
+- **Founding 100:** Ordinary and Young members also give a one-off founding contribution (KES 1,000 / KES 500) while places last. The cap is 100 and can be raised once.
+- **Membership starts on payment.** The welcome screen lists everything due, with references.
+- **Declarations at registration:** membership declaration, code of conduct, privacy policy. Each is recorded with its wording version (`member_declarations`).
+- **New pages:** Code of conduct (interim v1); Privacy policy updated to the legal adviser's v2.0. Both are marked for committee approval.
+- **Admin → Settings → Membership fees:** fee amounts, founding cap and contributions, renewal date (1 Oct), grace period (31 Jan), AGM voting cut-off (28 Feb 2027), and the switch that asks new members to pay.
+- **Join page:** shows the categories and fees instead of the levels.
+- Next.js updated to 16.5.3 (security fixes).
+- Tests: 2 new database tests (fee settings) and registration tests rewritten; 138 pass.
+
+**Still to come:** marking founding members when a payment is recorded (Part 4, M-Pesa).
+
 ## 18 October 2026: clearer navigation after saving (testing feedback)
 
 - Every save now shows a message at the top of the screen (hard to miss) as well as next to the button, across member and admin forms.

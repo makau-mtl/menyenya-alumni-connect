@@ -15,7 +15,7 @@ beforeAll(async () => {
   await as(db, { user: u }, () => db.query("select public.complete_registration($1)", [JSON.stringify({
     full_name: "Charles Chair", phone: "0711 000 010", phone_country: "KE", phone_whatsapp: true, category: "alumnus",
     year_left: 1995, occupation_status: "business", level: "Impact", county: "Nairobi", region: "Nairobi",
-    consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
+    declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
   chair = { user: u, person: (await personFor(db, u))! };
   await db.query("update public.member_profiles set headline = 'Businessman in Nairobi' where person_id = $1", [chair.person]);
 }, 60_000);

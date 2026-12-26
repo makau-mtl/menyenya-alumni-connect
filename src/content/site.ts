@@ -90,9 +90,3 @@ export const sampleNews: NewsPost[] = [
   },
 ];
 
-export const membershipLevels = [
-  { name: "Foundation", text: "For students and those starting out. Stay connected and find a mentor." },
-  { name: "Launch", text: "For early-career alumni building their path. Networking and mentorship." },
-  { name: "Growth", text: "For established professionals and business owners. Mentor others and lead initiatives." },
-  { name: "Impact", text: "For those able to give significantly of time and resources. Shape the association's direction." },
-];

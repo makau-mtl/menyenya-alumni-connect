@@ -18,8 +18,8 @@ beforeAll(async () => {
     const u = await createLogin(db, `m${i}@example.com`);
     await as(db, { user: u }, () => db.query("select public.complete_registration($1)", [JSON.stringify({
       full_name: `Member ${i}`, phone: `0711 800 00${i}`, phone_country: "KE", phone_whatsapp: false, category: "alumnus", year_left: 2005,
-      occupation_status: "employed", level: "Growth", county: "Nairobi", region: "Nairobi",
-      consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
+      occupation_status: "employed", county: "Nairobi", region: "Nairobi",
+      declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
     people.push({ user: u, person: (await personFor(db, u))! });
   }
   await as(db, { user: admin }, async () => {

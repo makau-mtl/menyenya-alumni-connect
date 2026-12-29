@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { getStaff } from "@/lib/admin/staff";
+import { getOfficialStatus, needsSetup } from "@/lib/admin/official-status";
 import { getPortalNav } from "@/lib/portal-nav";
 import { PortalShell } from "@/components/portal/portal-shell";
 
@@ -25,6 +26,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const staff = await getStaff();
   if (!staff) redirect("/login?next=/admin");
+  // Officials accept the undertaking (and, when required, sign in with two-step) before their role works.
+  if (needsSetup(await getOfficialStatus())) redirect("/officials/setup?next=/admin");
 
   const { groups, user } = await getPortalNav();
   const hasAdmin = groups.some((g) => g.root === "/admin");

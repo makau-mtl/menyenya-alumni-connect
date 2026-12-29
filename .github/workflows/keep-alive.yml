@@ -1,0 +1,25 @@
+# Keeps the free Supabase project from being paused for inactivity: Supabase pauses a free project
+# that gets too few database requests in a week ("a few requests a day" is usually enough).
+# Reads a few public reference rows twice a day; prints only whether it worked.
+# Uses the SUPABASE_DB_URL secret set for the Database workflow.
+name: Keep-alive
+
+on:
+  schedule:
+    - cron: "43 5 * * *"  # 08:43 Nairobi time
+    - cron: "43 15 * * *" # 18:43 Nairobi time
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+    steps:
+      - name: Read from the database
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::Add the SUPABASE_DB_URL secret."; exit 1; fi
+          n=$(psql "$SUPABASE_DB_URL" -tAc "select count(*) from public.member_categories where active")
+          psql "$SUPABASE_DB_URL" -tAc "select public.founding_places_left()" > /dev/null
+          echo "Database answered ($n categories open)."

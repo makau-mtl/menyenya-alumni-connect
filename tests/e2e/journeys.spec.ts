@@ -129,7 +129,7 @@ test("the Secretary posts a way to help and a member signs up", async ({ page, b
 });
 
 test("the public site and key pages open", async ({ page }) => {
-  for (const path of ["/", "/who-we-are", "/causes", "/causes/tuition-block", "/causes/bursary-fund", "/stories", "/reports", "/businesses", "/our-people", "/shop"]) {
+  for (const path of ["/", "/who-we-are", "/causes", "/causes/tuition-block", "/stories", "/reports", "/businesses", "/our-people", "/shop"]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBeLessThan(400);
     await expect(page.locator("h1").first()).toBeVisible();

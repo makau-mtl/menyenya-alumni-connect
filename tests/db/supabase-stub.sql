@@ -19,6 +19,20 @@ create function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $$;
 grant execute on function auth.uid() to anon, authenticated, service_role;
+-- The session's claims; tests set request.jwt.claim.aal to 'aal2' for a two-step sign-in.
+create function auth.jwt() returns jsonb language sql stable as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+    'sub', nullif(current_setting('request.jwt.claim.sub', true), ''),
+    'aal', nullif(current_setting('request.jwt.claim.aal', true), '')));
+$$;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
+-- Two-step sign-in factors (authenticator apps).
+create table auth.mfa_factors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id),
+  factor_type text not null default 'totp',
+  status text not null default 'unverified'
+);
 
 -- Storage (files). Supabase keeps uploaded files in storage.objects, guarded by access rules.
 create schema storage;

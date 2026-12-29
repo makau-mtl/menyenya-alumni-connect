@@ -1,5 +1,17 @@
 # Progress
 
+## 29 December 2026: officials' security, backups and paused features (Part 2)
+
+- **Officials' undertaking.** Anyone given an official role must accept it before the role works: confidentiality, keeping data on the platform, restricted information, money integrity, account safety, conflicts of interest, hand-over. The database enforces it (`has_role()`), and acceptance is recorded with its version and in the audit log. Page: `/officials/setup`. Interim wording, for legal adviser and committee review.
+- **Two-step sign-in for officials.** Officials can set up an authenticator app (free, built into Supabase sign-in). Admin → Settings → Officials' security shows who has accepted the undertaking and who has set up two-step, and has the switch that makes two-step required. Only an administrator signed in with two-step can switch it on.
+- **Nightly encrypted backup** (Backup workflow) and a twice-daily **keep-alive** (Keep-alive workflow). The free Supabase plan keeps no backups and pauses quiet projects. The backup runs only while the GitHub repository is private. See `docs/BACKUP-AND-RESTORE.md`.
+- **Database workflow fixed:** the Supabase tool now asks for confirmation; the workflow answers yes.
+- **Paused:** the Bursary Fund (formerly "Keep a child in school") is hidden from the public (status "draft", history kept). Welfare stays off.
+- **Advisor clean-up:** checked on a local copy: every table has access rules; no function or view gaps. Visitors can no longer run trigger functions or checks only signed-in members need.
+- Tests: 7 new database tests; 145 pass.
+
+**For the product owner:** make the GitHub repository private, add the `BACKUP_PASSPHRASE` secret, run the Backup workflow once; accept the undertaking and set up two-step on your own account; when every official has set it up, switch it on.
+
 ## 26 December 2026: membership categories and fees (Part 1 of the December work)
 
 Approved by the committee's December poll (fees as proposed; 12 of 24 voted, all in favour) and the product owner.

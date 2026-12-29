@@ -6,6 +6,7 @@
 #                     (Connect → Connection string → Session pooler), with the
 #                     database password filled in.
 # The session pooler is used because GitHub's machines only support IPv4.
+# --yes answers the CLI's "apply these migrations?" question, which it now asks.
 name: Database
 
 on:
@@ -33,4 +34,4 @@ jobs:
             exit 1
           fi
       - name: Apply new migrations
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes

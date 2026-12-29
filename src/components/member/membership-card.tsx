@@ -3,7 +3,7 @@
 export type MembershipCardData = {
   name: string;
   photo: string | null;
-  lines: string[];        // e.g. "Class of 2010", "Nairobi region", "Growth level"
+  lines: string[];        // e.g. "Class of 2010", "Nairobi region", "Ordinary member"
   active: boolean | null; // null when standing is unknown
   standingLabel: string;
   since: number | null;

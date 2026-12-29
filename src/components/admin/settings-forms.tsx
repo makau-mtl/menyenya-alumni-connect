@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState } from "react";
 import { useToastResult } from "@/components/use-toast-result";
-import { assignRole, saveMemberSettings } from "@/app/admin/actions";
+import { assignRole, saveFeeSettings, saveMemberSettings } from "@/app/admin/actions";
 import { Field, buttonClass, inputClass } from "@/components/ui";
 import { useState } from "react";
 
@@ -72,6 +72,87 @@ export function MemberSettingsForm({ verification, roles, rejoinDays }: { verifi
         </Field>
       </fieldset>
       <Save pending={pending} state={state} />
+    </form>
+  );
+}
+
+export type FeeSettings = {
+  feesOn: boolean;
+  fees: Record<"alumnus" | "young" | "life" | "friend", number>;
+  founding: { alumnus: number; young: number };
+  foundingCap: number;
+  foundingCapRaised: boolean;
+  foundingTaken: number;
+  renewalOpens: string;
+  graceUntil: string;
+  votingCutoff: string;
+};
+
+const feeLabels = { alumnus: "Ordinary (a year)", young: "Young (a year)", life: "Life (once)", friend: "Associate (a year, from the AGM)" } as const;
+
+export function FeeSettingsForm({ s }: { s: FeeSettings }) {
+  const [state, action, pending] = useActionState(saveFeeSettings, null);
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        startTransition(() => action(new FormData(e.currentTarget)));
+      }}
+      className="flex max-w-3xl flex-col gap-8"
+    >
+      <fieldset className="rounded-xl border border-line bg-surface p-6">
+        <legend className="px-1 text-xl font-bold">Membership fees</legend>
+        <label className="mt-2 flex items-start gap-3">
+          <input type="checkbox" name="fees_on" defaultChecked={s.feesOn} className="mt-1.5 size-4 accent-tea" />
+          <span>
+            <span className="font-semibold">Ask new members to pay when they register</span>
+            <span className="block text-sm text-ink-soft">Switch on when M-Pesa payment is ready. Membership starts once the payment is received.</span>
+          </span>
+        </label>
+        <div className="mt-6 grid gap-5 sm:grid-cols-2">
+          {(Object.keys(feeLabels) as (keyof typeof feeLabels)[]).map((k) => (
+            <Field key={k} label={`${feeLabels[k]}, KES`} name={`fee_${k}`}>
+              <input id={`fee_${k}`} name={`fee_${k}`} inputMode="numeric" defaultValue={s.fees[k]} className={`${inputClass} sm:max-w-40`} />
+            </Field>
+          ))}
+        </div>
+      </fieldset>
+
+      <fieldset className="rounded-xl border border-line bg-surface p-6">
+        <legend className="px-1 text-xl font-bold">Founding members</legend>
+        <p className="text-sm text-ink-soft">
+          The first paid-up members up to the cap are founding members. {s.foundingTaken} of {s.foundingCap} places taken.
+          The cap can be raised once{s.foundingCapRaised ? "; it has already been raised" : ""}.
+        </p>
+        <div className="mt-5 grid gap-5 sm:grid-cols-3">
+          <Field label="Founding cap" name="founding_cap">
+            <input id="founding_cap" name="founding_cap" inputMode="numeric" defaultValue={s.foundingCap} className={`${inputClass} sm:max-w-32`} />
+          </Field>
+          <Field label="Contribution, Ordinary (KES)" name="founding_alumnus">
+            <input id="founding_alumnus" name="founding_alumnus" inputMode="numeric" defaultValue={s.founding.alumnus} className={`${inputClass} sm:max-w-32`} />
+          </Field>
+          <Field label="Contribution, Young (KES)" name="founding_young">
+            <input id="founding_young" name="founding_young" inputMode="numeric" defaultValue={s.founding.young} className={`${inputClass} sm:max-w-32`} />
+          </Field>
+        </div>
+      </fieldset>
+
+      <fieldset className="rounded-xl border border-line bg-surface p-6">
+        <legend className="px-1 text-xl font-bold">Membership year</legend>
+        <p className="text-sm text-ink-soft">The year runs January to December.</p>
+        <div className="mt-5 grid gap-5 sm:grid-cols-3">
+          <Field label="Renewal opens (month-day)" name="renewal_opens" hint="For example 10-01 for 1 October.">
+            <input id="renewal_opens" name="renewal_opens" defaultValue={s.renewalOpens} className={`${inputClass} sm:max-w-32`} />
+          </Field>
+          <Field label="Grace period ends (month-day)" name="grace_until" hint="For example 01-31.">
+            <input id="grace_until" name="grace_until" defaultValue={s.graceUntil} className={`${inputClass} sm:max-w-32`} />
+          </Field>
+          <Field label="Cut-off to vote at the AGM" name="voting_cutoff" hint="Paid by this date to vote.">
+            <input id="voting_cutoff" name="voting_cutoff" type="date" defaultValue={s.votingCutoff} className={`${inputClass} sm:max-w-44`} />
+          </Field>
+        </div>
+      </fieldset>
+      <Save pending={pending} state={state} label="Save fee settings" />
     </form>
   );
 }

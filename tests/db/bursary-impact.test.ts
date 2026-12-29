@@ -12,8 +12,8 @@ async function register(email: string, name: string, phone: string) {
   const u = await createLogin(db, email);
   await as(db, { user: u }, () => db.query("select public.complete_registration($1)", [JSON.stringify({
     full_name: name, phone, phone_country: "KE", phone_whatsapp: false, category: "alumnus", year_left: 2008,
-    occupation_status: "employed", level: "Growth", county: "Nairobi", region: "Nairobi",
-    consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
+    occupation_status: "employed", county: "Nairobi", region: "Nairobi",
+    declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
   return { user: u, person: (await personFor(db, u))! };
 }
 

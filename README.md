@@ -65,3 +65,7 @@ browser tab (sessionStorage) until the last step, which calls the database funct
 `complete_registration()` to save everything in one transaction: person, phone, profile, consents,
 duplicate flags, any membership fee, and the queued welcome email. Member photos go to the private
 `member-photos` bucket and are shown through short-lived signed links.
+
+Members choose a category (`member_categories`: Ordinary, Young, Life; Associate and Honorary open after
+the AGM). The last step records three declarations in `member_declarations` with their wording version.
+Fees, the founding cap (`founding_places_left()`) and membership dates are set in Admin → Settings.

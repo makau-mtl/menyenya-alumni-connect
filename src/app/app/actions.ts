@@ -119,16 +119,7 @@ export async function saveWork(_prev: ActionState, formData: FormData): Promise<
   }
   const w = parsed.data;
 
-  // Mentoring choices depend on the member's level (SPEC §5.1).
-  const { data: lv } = await m.supabase
-    .from("member_profiles")
-    .select("membership_levels(can_mentor, can_request_mentor)")
-    .eq("person_id", m.personId)
-    .single();
-  const flags = (lv?.membership_levels as unknown as { can_mentor: boolean; can_request_mentor: boolean } | null) ?? null;
-  if ((w.mentoring_offer === "can_mentor" && !flags?.can_mentor) || (w.mentoring_offer === "wants_mentor" && !flags?.can_request_mentor)) {
-    return fail("That mentoring choice isn't available for your membership level.");
-  }
+  // Any member may offer to mentor or ask for a mentor (the life-stage levels were retired, December 2026).
 
   const { error } = await m.supabase
     .from("member_profiles")

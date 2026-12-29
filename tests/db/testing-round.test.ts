@@ -8,8 +8,8 @@ let token = "";
 
 const answers = (invite: string | null, phone: string) => JSON.stringify({
   full_name: "Tess Tester", phone, phone_country: "KE", phone_whatsapp: false, category: "alumnus", year_left: 2001,
-  occupation_status: "employed", level: "Growth", county: "Nairobi", region: "Nairobi", invite,
-  consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false },
+  occupation_status: "employed", county: "Nairobi", region: "Nairobi", invite,
+  declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false },
 });
 
 beforeAll(async () => {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getStaff } from "@/lib/admin/staff";
-import { MemberSettingsForm } from "@/components/admin/settings-forms";
+import { FeeSettingsForm, MemberSettingsForm, type FeeSettings } from "@/components/admin/settings-forms";
 import { PageHeader, Panel } from "@/components/portal/page-parts";
 import { PickList } from "@/components/admin/pick-list";
 
@@ -9,17 +9,37 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function AdminSettingsPage() {
   const staff = await getStaff();
   if (!staff?.isAdmin) return <p>Only administrators can change settings.</p>;
-  const [{ data }, { data: streams }, { data: dorms }] = await Promise.all([
+  const [{ data }, { data: streams }, { data: dorms }, { data: cats }, { data: placesLeft }] = await Promise.all([
     staff.supabase.from("module_settings").select("module_key, enabled, config"),
     staff.supabase.from("school_streams").select("id, name, status").order("status", { ascending: false }).order("name"),
     staff.supabase.from("school_dorms").select("id, name, status").order("status", { ascending: false }).order("name"),
+    staff.supabase.from("member_categories").select("key, fee_amount, founding_contribution"),
+    staff.supabase.rpc("founding_places_left"),
   ]);
   const get = (k: string) => data?.find((m) => m.module_key === k);
   const v = get("verification");
   const roles = (v?.config ?? {}) as { alumnus?: string[]; friend?: string[] };
+  const feeModule = get("membership_fees");
+  const fc = (feeModule?.config ?? {}) as { founding_cap?: number; founding_cap_raised?: boolean; renewal_opens?: string; grace_until?: string; voting_cutoff?: string };
+  const cat = (k: string) => cats?.find((c) => c.key === k) as { fee_amount?: number; founding_contribution?: number } | undefined;
+  const foundingCap = fc.founding_cap ?? 100;
+  const feeSettings: FeeSettings = {
+    feesOn: Boolean(feeModule?.enabled),
+    fees: { alumnus: Number(cat("alumnus")?.fee_amount ?? 0), young: Number(cat("young")?.fee_amount ?? 0), life: Number(cat("life")?.fee_amount ?? 0), friend: Number(cat("friend")?.fee_amount ?? 0) },
+    founding: { alumnus: Number(cat("alumnus")?.founding_contribution ?? 0), young: Number(cat("young")?.founding_contribution ?? 0) },
+    foundingCap,
+    foundingCapRaised: Boolean(fc.founding_cap_raised),
+    foundingTaken: typeof placesLeft === "number" ? Math.max(0, foundingCap - placesLeft) : 0,
+    renewalOpens: fc.renewal_opens ?? "10-01",
+    graceUntil: fc.grace_until ?? "01-31",
+    votingCutoff: fc.voting_cutoff ?? "2027-02-28",
+  };
   return (
     <div className="flex flex-col gap-8">
       <PageHeader eyebrow="Administration" title="Settings" description="Membership settings. Changes take effect straight away and are recorded in the audit log." />
+      <Panel className="max-w-4xl">
+        <FeeSettingsForm s={feeSettings} />
+      </Panel>
       <Panel className="max-w-4xl">
         <MemberSettingsForm
           verification={Boolean(v?.enabled)}

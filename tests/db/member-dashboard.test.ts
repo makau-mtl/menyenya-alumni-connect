@@ -10,8 +10,8 @@ async function register(i: number, year: number, region: string, gender: string 
   const u = await createLogin(db, `m${i}@example.com`);
   await as(db, { user: u }, () => db.query("select public.complete_registration($1)", [JSON.stringify({
     full_name: `Member Number${i}`, phone: `0711 100 ${String(i).padStart(3, "0")}`, phone_country: "KE", phone_whatsapp: false,
-    category: "alumnus", year_left: year, occupation_status: "employed", level: "Growth", county: region, region,
-    consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
+    category: "alumnus", year_left: year, occupation_status: "employed", county: region, region,
+    declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: false, whatsapp_updates: false } })]));
   const person = (await personFor(db, u))!;
   if (gender) await as(db, { user: u }, () => db.query("update public.member_profiles set gender = $1 where person_id = $2", [gender, person]));
   return { user: u, person };

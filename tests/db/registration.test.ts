@@ -15,10 +15,9 @@ const alumnus = (over: Record<string, unknown> = {}) => ({
   admission_year: 2005,
   class_or_stream: "4 East",
   occupation_status: "employed",
-  level: "Launch",
   county: "Nairobi",
   region: "Nairobi",
-  consents: { membership_data: true, email_updates: true, directory_listing: true, public_profile: false },
+  declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, email_updates: true, directory_listing: true, public_profile: false },
   ...over,
 });
 
@@ -74,13 +73,16 @@ describe("finishing registration", () => {
       [{ full_name: "Grace" }, /full name/],
       [{ phone: "12345" }, /Kenyan phone/],
       [{ phone: "07123", phone_country: "GB" }, /country code/],
-      [{ category: "stranger" }, /alumnus or friend/],
+      [{ category: "stranger" }, /membership category/],
+      [{ category: "young", year_left: 2008 }, /Young membership/],
       [{ year_left: 1900 }, /year you left/],
-      [{ level: "Platinum" }, /membership level/],
+      [{ declarations: {} }, /membership declaration/],
+      [{ declarations: { declaration: true } }, /code of conduct/],
+      [{ declarations: { declaration: true, code_of_conduct: true } }, /privacy policy/],
       [{ occupation_status: "astronaut" }, /what you do/],
       [{ county: "Atlantis" }, /county/],
       [{ region: "Moon" }, /region/],
-      [{ consents: { membership_data: false } }, /agree/],
+      [{ declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: false } }, /agree/],
     ];
     for (const [over, message] of cases) await expect(register(u, alumnus(over))).rejects.toThrow(message);
     const r = await db.query<{ n: number }>("select count(*)::int n from public.persons where user_id = $1", [u]);
@@ -92,11 +94,10 @@ describe("finishing registration", () => {
     const res = await register(u, alumnus());
     expect(res.rows[0].r.dues_reference).toBeNull();
     const p = await personFor(db, u);
-    const profile = await db.query<{ year_left: number; region: string; status: string; level: string }>(`
-      select mp.year_left, cl.name region, mp.membership_status status, ml.name level
-      from public.member_profiles mp join public.clusters cl on cl.id = mp.cluster_id
-      join public.membership_levels ml on ml.id = mp.level_id where mp.person_id = $1`, [p]);
-    expect(profile.rows[0]).toEqual({ year_left: 2008, region: "Nairobi", status: "registered", level: "Launch" });
+    const profile = await db.query<{ year_left: number; region: string; status: string }>(`
+      select mp.year_left, cl.name region, mp.membership_status status
+      from public.member_profiles mp join public.clusters cl on cl.id = mp.cluster_id where mp.person_id = $1`, [p]);
+    expect(profile.rows[0]).toEqual({ year_left: 2008, region: "Nairobi", status: "registered" });
     const phone = await db.query<{ value: string; country: string; is_whatsapp: boolean }>(
       "select value, country, is_whatsapp from public.person_contacts where person_id = $1 and kind = 'phone'", [p]);
     expect(phone.rows[0]).toEqual({ value: "+254712000111", country: "KE", is_whatsapp: true });
@@ -104,18 +105,25 @@ describe("finishing registration", () => {
       "select purpose, granted from public.consents where person_id = $1 order by purpose", [p]);
     expect(consents.rows.find((c) => c.purpose === "public_profile")?.granted).toBe(false);
     expect(consents.rows.find((c) => c.purpose === "membership_data")?.granted).toBe(true);
+    const decl = await db.query<{ kind: string }>("select kind from public.member_declarations where person_id = $1 order by kind", [p]);
+    expect(decl.rows.map((d) => d.kind)).toEqual(["alumni_declaration", "code_of_conduct", "privacy_policy"]);
     await expect(register(u, alumnus())).rejects.toThrow(/already registered/);
   });
 
-  it("gives friends no level and asks how they are connected", async () => {
+  it("keeps Associate membership closed until the AGM; once opened, asks how they are connected", async () => {
     const u = await createLogin(db, "friend@example.com");
-    const friend = alumnus({ full_name: "Peter Friend", phone: "0722 000 222", category: "friend", level: undefined,
+    const friend = alumnus({ full_name: "Peter Friend", phone: "0722 000 222", category: "friend",
       year_left: undefined, occupation_status: undefined, relationship: "", county: "Kisii", region: "Nyanza" });
+    await expect(register(u, { ...friend, relationship: "Parent" })).rejects.toThrow(/membership category/);
+    await db.query("update public.member_categories set active = true where key = 'friend'");
     await expect(register(u, friend)).rejects.toThrow(/connected to the school/);
     await register(u, { ...friend, relationship: "Parent" });
     const r = await db.query<{ level_id: string | null; cohort_id: string | null }>(
       "select level_id, cohort_id from public.member_profiles where person_id = $1", [await personFor(db, u)]);
     expect(r.rows[0]).toEqual({ level_id: null, cohort_id: null });
+    const d = await db.query<{ kind: string }>("select kind from public.member_declarations where person_id = $1 and kind like '%declaration'", [await personFor(db, u)]);
+    expect(d.rows[0].kind).toBe("associate_declaration");
+    await db.query("update public.member_categories set active = false where key = 'friend'");
   });
 
   it("accepts a diaspora number with its country", async () => {
@@ -168,20 +176,40 @@ describe("finishing registration", () => {
     expect(r.rows[0]).toEqual({ invited_by_person_id: inviter, registration_source: "invite" });
   });
 
-  it("adds a fee at the end only when the level has one and fees are switched on", async () => {
-    await db.query("update public.membership_levels set fee_amount = 500, fee_type = 'annual' where name = 'Growth'");
+  it("adds the category's fee and, while places remain, the founding contribution, only when fees are on", async () => {
     const u1 = await createLogin(db, "nofees@example.com");
-    const r1 = await register(u1, alumnus({ full_name: "No Fees Yet", phone: "0711 111 222", level: "Growth" }));
+    const r1 = await register(u1, alumnus({ full_name: "No Fees Yet", phone: "0711 111 222" }));
     expect(r1.rows[0].r.dues_reference).toBeNull();
+    expect(r1.rows[0].r.founding_reference).toBeNull();
 
     await setModule("membership_fees", true);
+    const thisYear = new Date().getFullYear();
     const u2 = await createLogin(db, "fees@example.com");
-    const r2 = await register(u2, alumnus({ full_name: "Fee Payer", phone: "0711 111 333", level: "Growth" }));
-    expect(r2.rows[0].r.dues_amount).toBe(500);
+    const r2 = await register(u2, alumnus({ full_name: "Fee Payer", phone: "0711 111 333" }));
+    expect(r2.rows[0].r).toMatchObject({ dues_amount: 2000, dues_type: "annual", founding_amount: 1000 });
     expect(String(r2.rows[0].r.dues_reference)).toMatch(/^MSA-M-\d{4}-\d{6}$/);
+    expect(String(r2.rows[0].r.founding_reference)).toMatch(/^MSA-F-\d{4}-\d{6}$/);
     await as(db, { user: u2 }, async () => {
-      expect((await db.query("select reference from public.membership_dues")).rows.length).toBe(1);
+      const dues = await db.query<{ due_for: string }>("select due_for from public.membership_dues order by due_for");
+      expect(dues.rows.map((d) => d.due_for)).toEqual([String(thisYear), "Founding contribution"]);
     });
+
+    const u3 = await createLogin(db, "young@example.com");
+    const r3 = await register(u3, alumnus({ full_name: "Young Member", phone: "0711 111 444", category: "young",
+      year_left: thisYear - 2, admission_year: thisYear - 5 }));
+    expect(r3.rows[0].r).toMatchObject({ dues_amount: 500, founding_amount: 500 });
+
+    const u4 = await createLogin(db, "life@example.com");
+    const r4 = await register(u4, alumnus({ full_name: "Life Member", phone: "0711 111 555", category: "life" }));
+    expect(r4.rows[0].r).toMatchObject({ dues_amount: 30000, dues_type: "one_off", founding_reference: null });
+
+    // When the founding places are taken, no founding contribution is added.
+    expect((await db.query<{ n: number }>("select public.founding_places_left() n")).rows[0].n).toBe(100);
+    await db.query("update public.module_settings set config = config || '{\"founding_cap\": 0}' where module_key = 'membership_fees'");
+    const u5 = await createLogin(db, "late@example.com");
+    const r5 = await register(u5, alumnus({ full_name: "Late Joiner", phone: "0711 111 666" }));
+    expect(r5.rows[0].r).toMatchObject({ dues_amount: 2000, founding_reference: null });
+    await db.query("update public.module_settings set config = config || '{\"founding_cap\": 100}' where module_key = 'membership_fees'");
     await setModule("membership_fees", false);
   });
 

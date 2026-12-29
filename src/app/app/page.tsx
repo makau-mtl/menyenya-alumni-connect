@@ -74,7 +74,7 @@ export default async function MemberHome() {
       db.rpc("my_standing"),
       db
         .from("member_profiles")
-        .select("year_left, photo_path, registered_at, headline, linkedin_url, skills, clusters(name), membership_levels(name), member_categories(key, name)")
+        .select("year_left, photo_path, registered_at, headline, linkedin_url, skills, clusters(name), member_categories(key, name)")
         .eq("person_id", member.personId!)
         .single(),
       getCause("tuition-block").catch(() => null),
@@ -100,8 +100,7 @@ export default async function MemberHome() {
   const standing = (standingRows as Standing[] | null)?.[0] ?? null;
   const cat = p?.member_categories as unknown as { key: string; name: string } | null;
   const region = (p?.clusters as unknown as { name: string } | null)?.name;
-  const level = (p?.membership_levels as unknown as { name: string } | null)?.name;
-  const alumnus = cat?.key === "alumnus" && Boolean(p?.year_left);
+  const alumnus = cat?.key !== "friend" && cat?.key !== "honorary" && Boolean(p?.year_left);
   const stats = statsRaw as null | {
     total: number; alumni: number; friends: number; classes_represented: number; my_class_count: number | null; my_class_rank: number | null;
     my_region: string | null; regions: { name: string; count: number | null }[]; top_classes: { year: number; count: number }[];
@@ -153,7 +152,7 @@ export default async function MemberHome() {
     card: {
       name: member.fullName ?? "",
       photo: await memberPhotoUrl(db, p?.photo_path ?? null, "small"),
-      lines: [classLabel ?? cat?.name ?? "", region ? `${region} region` : "", level ? `${level} level` : ""].filter(Boolean),
+      lines: [classLabel ?? cat?.name ?? "", region ? `${region} region` : "", cat?.name ?? ""].filter(Boolean),
       active: standing?.standing ? standing.standing === "active" : null,
       standingLabel: standing?.awaiting_confirmation ? "Awaiting confirmation" : standing?.standing === "active" ? "Active" : "Inactive",
       since: p?.registered_at ? new Date(p.registered_at).getFullYear() : null,

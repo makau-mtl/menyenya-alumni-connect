@@ -25,20 +25,9 @@ export const friendRelationships = [
   "Other",
 ] as const;
 
-/**
- * Suggests a level from the year someone left and what they do now. A suggestion only: the member
- * confirms or changes it. Impact is never suggested; it is about being able to give significantly,
- * which we never guess.
- */
-export function suggestLevel(yearLeft: number | null, occupation: Occupation | null, thisYear = new Date().getFullYear()) {
-  if (!yearLeft || !occupation) return null;
-  const years = thisYear - yearLeft;
-  if (occupation === "studying" || years <= 5) return "Foundation";
-  if (occupation === "business" || occupation === "employed" || occupation === "self_employed") {
-    return years >= 15 ? "Growth" : "Launch";
-  }
-  return "Launch";
-}
+/** Former-student categories. Associate ("friend") and Honorary are not alumni. */
+export const alumniCategories = ["alumnus", "young", "life"] as const;
+export const isAlumniCategory = (key: string) => (alumniCategories as readonly string[]).includes(key);
 
 export const registrationSchema = z
   .object({
@@ -51,7 +40,7 @@ export const registrationSchema = z
     phone: z.string().regex(/^\+[1-9]\d{7,14}$/, "Enter a valid phone number"),
     phone_country: z.string().regex(/^[A-Z]{2}$/),
     phone_whatsapp: z.boolean(),
-    category: z.enum(["alumnus", "friend"]),
+    category: z.enum(["alumnus", "young", "life", "friend", "honorary"], { message: "Choose your membership category" }),
     year_left: z.number().int().nullable(),
     admission_year: z.number().int().nullable(),
     class_or_stream: z.string().trim().max(60),
@@ -59,8 +48,12 @@ export const registrationSchema = z
     county: z.string().min(1, "Choose your county"),
     region: z.string().min(1, "Choose your region"),
     occupation_status: z.enum(occupationOptions.map((o) => o.value) as [Occupation, ...Occupation[]]).nullable(),
-    level: z.string().nullable(),
     invite: z.string().max(40).nullable(),
+    declarations: z.object({
+      declaration: z.literal(true, { message: "Please confirm the membership declaration" }),
+      code_of_conduct: z.literal(true, { message: "Please accept the code of conduct" }),
+      privacy: z.literal(true, { message: "Please confirm you have read the privacy policy" }),
+    }),
     consents: z.object({
       membership_data: z.literal(true, { message: "Please agree so we can keep your membership details" }),
       email_updates: z.boolean(),
@@ -70,10 +63,9 @@ export const registrationSchema = z
     }),
   })
   .superRefine((v, ctx) => {
-    if (v.category === "alumnus") {
+    if (isAlumniCategory(v.category)) {
       if (!v.year_left) ctx.addIssue({ code: "custom", path: ["year_left"], message: "Choose the year you left" });
       if (!v.occupation_status) ctx.addIssue({ code: "custom", path: ["occupation_status"], message: "Say what you do now" });
-      if (!v.level) ctx.addIssue({ code: "custom", path: ["level"], message: "Choose a membership level" });
     } else if (!v.relationship) {
       ctx.addIssue({ code: "custom", path: ["relationship"], message: "Say how you are connected to the school" });
     }

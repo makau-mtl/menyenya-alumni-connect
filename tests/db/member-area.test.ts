@@ -7,8 +7,8 @@ let admin: string;
 
 const base = (name: string, phone: string, over: Record<string, unknown> = {}) => ({
   full_name: name, phone, phone_country: "KE", phone_whatsapp: true, category: "alumnus", year_left: 2009,
-  occupation_status: "employed", level: "Growth", county: "Kakamega", region: "Western",
-  consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: true, whatsapp_updates: false },
+  occupation_status: "employed", county: "Kakamega", region: "Western",
+  declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: true, public_profile: false, email_updates: true, whatsapp_updates: false },
   ...over,
 });
 const register = async (email: string, payload: Record<string, unknown>) => {
@@ -32,7 +32,9 @@ beforeAll(async () => {
   listed = await register("listed@example.com", base("Nehemiah Makau", "0711 000 001", { skills: [] }));
   await db.query("update public.member_profiles set headline = 'Product manager', skills = '{Project management}' where person_id = $1", [listed.person]);
   hidden = await register("hidden@example.com", base("Hidden Person", "0711 000 002", {
-    consents: { membership_data: true, directory_listing: false, public_profile: false, email_updates: false, whatsapp_updates: false } }));
+    declarations: { declaration: true, code_of_conduct: true, privacy: true }, consents: { membership_data: true, directory_listing: false, public_profile: false, email_updates: false, whatsapp_updates: false } }));
+  // Associate membership opens after the AGM; switched on here to test how friends appear.
+  await db.query("update public.member_categories set active = true where key = 'friend'");
   friend = await register("friend@example.com", base("Faith Friend", "0711 000 003", {
     category: "friend", relationship: "Parent", year_left: undefined, occupation_status: undefined, level: undefined }));
 }, 60_000);

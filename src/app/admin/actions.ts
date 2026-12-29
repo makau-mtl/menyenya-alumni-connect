@@ -358,7 +358,8 @@ export async function saveMemberSettings(_prev: ActionState, formData: FormData)
   if (typeof staff === "string") return fail(staff);
   const enabled = formData.get("verification") === "on";
   const pick = (cat: string) => confirmRoles.filter((r) => formData.get(`${cat}_${r}`) === "on");
-  const config = { alumnus: pick("alumnus"), friend: pick("friend") };
+  // Young and Life members are alumni too, so they are confirmed by the same roles as Ordinary members.
+  const config = { alumnus: pick("alumnus"), friend: pick("friend"), young: pick("alumnus"), life: pick("alumnus") };
   if (enabled && (!config.alumnus.length || !config.friend.length)) {
     return fail("Choose at least one role to confirm alumni and one to confirm friends, or switch confirmation off.");
   }
@@ -372,6 +373,55 @@ export async function saveMemberSettings(_prev: ActionState, formData: FormData)
   if (a.error || b.error || !a.data?.length || !b.data?.length) return fail("The settings could not be saved.");
   revalidatePath("/", "layout");
   return { ok: true, message: "Settings saved." };
+}
+
+// Settings: fees, the founding 100 and membership dates --------------------------------------------------
+
+const feeCategories = ["alumnus", "young", "life", "friend"] as const;
+const monthDay = /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+export async function saveFeeSettings(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const staff = await staffFor("admin");
+  if (typeof staff === "string") return fail(staff);
+  const num = (k: string) => Number(String(formData.get(k) ?? "").replace(/[,\s]/g, ""));
+  const fees = Object.fromEntries(feeCategories.map((c) => [c, num(`fee_${c}`)]));
+  const founding = { alumnus: num("founding_alumnus"), young: num("founding_young") };
+  if ([...Object.values(fees), ...Object.values(founding)].some((n) => !Number.isFinite(n) || n < 0 || n > 1_000_000)) {
+    return fail("Enter each amount in shillings, from 0 to 1,000,000.");
+  }
+  const cap = num("founding_cap");
+  const renewal = String(formData.get("renewal_opens") ?? "");
+  const grace = String(formData.get("grace_until") ?? "");
+  const cutoff = String(formData.get("voting_cutoff") ?? "");
+  if (!Number.isInteger(cap) || cap < 0 || cap > 10_000) return fail("The founding cap must be a whole number.");
+  if (!monthDay.test(renewal) || !monthDay.test(grace)) return fail("Enter renewal and grace dates as month-day, for example 10-01.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) return fail("Choose the voting cut-off date.");
+
+  const { data: current } = await staff.supabase.from("module_settings").select("config").eq("module_key", "membership_fees").single();
+  const cfg = (current?.config ?? {}) as { founding_cap?: number; founding_cap_raised?: boolean };
+  const oldCap = cfg.founding_cap ?? 100;
+  let raised = Boolean(cfg.founding_cap_raised);
+  // The committee may raise the founding cap once (fee regulations, December 2026).
+  if (cap > oldCap) {
+    if (raised) return fail(`The founding cap has already been raised once (to ${oldCap}). It can't be raised again.`);
+    raised = true;
+  }
+  const config = { ...cfg, founding_cap: cap, founding_cap_raised: raised, renewal_opens: renewal, grace_until: grace, voting_cutoff: cutoff };
+  const enabled = formData.get("fees_on") === "on";
+
+  const updates = await Promise.all([
+    staff.supabase.from("module_settings").update({ enabled, config }).eq("module_key", "membership_fees").select("id"),
+    ...feeCategories.map((c) =>
+      staff.supabase
+        .from("member_categories")
+        .update({ fee_amount: fees[c], ...(c === "alumnus" || c === "young" ? { founding_contribution: founding[c] } : {}) })
+        .eq("key", c)
+        .select("id"),
+    ),
+  ]);
+  if (updates.some((u) => u.error || !u.data?.length)) return fail("The fee settings could not be saved.");
+  revalidatePath("/", "layout");
+  return { ok: true, message: cap > oldCap ? "Saved. The founding cap has now been raised; it can't be raised again." : "Fee settings saved." };
 }
 
 // Roles -------------------------------------------------------------------------------------------------

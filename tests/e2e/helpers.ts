@@ -25,6 +25,16 @@ export async function createLogin(email: string): Promise<string> {
   return body.id;
 }
 
+/** Records that every current official has accepted the officials' undertaking, as they would at
+ *  /officials/setup, so journeys can test what officials do once set up. */
+export function acceptUndertakings() {
+  sql(`insert into public.member_declarations (person_id, kind, wording_version)
+       select distinct ra.person_id, 'official_undertaking', public.official_undertaking_version()
+       from public.role_assignments ra
+       where not exists (select 1 from public.member_declarations d
+                         where d.person_id = ra.person_id and d.kind = 'official_undertaking')`);
+}
+
 /** Registers a member straight in the database, as that member. */
 export function registerInDb(userId: string, fullName: string, phone: string, yearLeft: number) {
   const answers = JSON.stringify({

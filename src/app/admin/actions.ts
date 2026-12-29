@@ -424,6 +424,24 @@ export async function saveFeeSettings(_prev: ActionState, formData: FormData): P
   return { ok: true, message: cap > oldCap ? "Saved. The founding cap has now been raised; it can't be raised again." : "Fee settings saved." };
 }
 
+// Settings: two-step sign-in for officials ----------------------------------------------------------------
+
+export async function setOfficialsTwoStep(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  const staff = await staffFor("admin");
+  if (typeof staff === "string") return fail(staff);
+  const enabled = formData.get("enabled") === "true";
+  const { data, error } = await staff.supabase.from("module_settings").update({ enabled }).eq("module_key", "officials_two_step").select("id");
+  if (error) return fail(error.message.includes("two-step") ? error.message : "The setting could not be saved.");
+  if (!data?.length) return fail("The setting could not be saved.");
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    message: enabled
+      ? "Two-step sign-in is now required. Officials who haven't set it up will be asked to next time they open the admin area."
+      : "Two-step sign-in is no longer required.",
+  };
+}
+
 // Roles -------------------------------------------------------------------------------------------------
 
 export async function assignRole(_prev: ActionState, formData: FormData): Promise<ActionState> {
@@ -466,7 +484,7 @@ export async function assignRole(_prev: ActionState, formData: FormData): Promis
     return fail(/check|policy|row-level/i.test(error.message) ? "You can't give yourself a role. Ask another administrator." : "The role could not be given.");
   }
   revalidatePath("/admin/roles");
-  return { ok: true, message: "Role given. It takes effect the next time they open a page." };
+  return { ok: true, message: "Role given. Next time they open the admin area they'll be asked to accept the officials' undertaking, then the role works." };
 }
 
 export async function endRole(formData: FormData): Promise<void> {

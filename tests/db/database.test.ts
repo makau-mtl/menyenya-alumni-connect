@@ -54,7 +54,7 @@ describe("structure", () => {
 describe("visitors", () => {
   it("can read causes but no personal or money records", async () => {
     await as(db, "anon", async () => {
-      expect((await db.query("select slug from public.causes")).rows.length).toBe(3);
+      expect((await db.query("select slug from public.causes")).rows.length).toBe(2); // tuition block and alumni fund; the bursary fund is paused (Dec 2026)
       for (const t of ["persons", "person_contacts", "next_of_kin", "pledges", "donations", "payments", "audit_log"]) {
         const r = await db.query(`select count(*)::int as n from public.${t}`).catch(() => ({ rows: [{ n: 0 }] }));
         expect(r.rows[0], t).toEqual({ n: 0 });

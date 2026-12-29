@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createLogin, kenyanPhone, logIn, registerInDb, sql, unique } from "./helpers";
+import { acceptUndertakings, createLogin, kenyanPhone, logIn, registerInDb, sql, unique } from "./helpers";
 
 // The main journeys a member and an official take. If one of these breaks, the change isn't merged.
 
@@ -95,6 +95,7 @@ test("a member shares a story and an official publishes it", async ({ page, brow
   const adminEmail = `admin-${id}@example.com`;
   await createLogin(adminEmail);
   sql(`select public.bootstrap_admin('${adminEmail}')`);
+  acceptUndertakings();
   const admin = await (await browser.newContext()).newPage();
   await logIn(admin, adminEmail, "/admin/stories");
   await admin.getByRole("link", { name: `From Menyenya to medicine ${id}` }).click();
@@ -113,6 +114,7 @@ test("the Secretary posts a way to help and a member signs up", async ({ page, b
   registerInDb(mem, `Victor ${id}`, kenyanPhone(), 2015);
   sql(`insert into public.role_assignments (person_id, role_id, scope_type)
        select p.id, r.id, 'association' from public.persons p, public.roles r where p.full_name = 'Sara ${id}' and r.key = 'secretary'`);
+  acceptUndertakings();
 
   const secretary = await (await browser.newContext()).newPage();
   await logIn(secretary, `sec-${id}@example.com`, "/app/opportunities/volunteer");
@@ -129,9 +131,25 @@ test("the Secretary posts a way to help and a member signs up", async ({ page, b
 });
 
 test("the public site and key pages open", async ({ page }) => {
-  for (const path of ["/", "/who-we-are", "/causes", "/causes/tuition-block", "/causes/bursary-fund", "/stories", "/reports", "/businesses", "/our-people", "/shop"]) {
+  for (const path of ["/", "/who-we-are", "/causes", "/causes/tuition-block", "/stories", "/reports", "/businesses", "/our-people", "/shop"]) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBeLessThan(400);
     await expect(page.locator("h1").first()).toBeVisible();
   }
+});
+
+test("a new official accepts the undertaking before their role works", async ({ page }) => {
+  const id = unique();
+  const email = `official-${id}@example.com`;
+  await createLogin(email);
+  sql(`select public.give_role('${email}', 'treasurer', 'Oscar ${id}')`);
+  await logIn(page, email, "/admin");
+  await expect(page).toHaveURL(/\/officials\/setup/, { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "The officials’ undertaking" })).toBeVisible();
+  await page.getByLabel("I have read this undertaking and I accept it").check();
+  await page.getByRole("button", { name: "Accept and continue" }).click();
+  await expect(page.getByRole("heading", { name: "Two-step sign-in" })).toBeVisible();
+  await page.getByRole("link", { name: "Not now" }).click();
+  await expect(page).toHaveURL(/\/admin/);
+  await expect(page.getByRole("heading", { name: "No admin access" })).toHaveCount(0);
 });

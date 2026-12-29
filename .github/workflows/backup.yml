@@ -1,0 +1,59 @@
+# Nightly backup of the database (structure and data), encrypted, kept for 30 days.
+# The free Supabase plan keeps no backups of its own, so this is the association's copy.
+#
+# Safety:
+#   - Runs only while this repository is PRIVATE (files a public repository's workflows make can be
+#     downloaded by anyone signed in to GitHub).
+#   - Every file is encrypted (AES-256) with the BACKUP_PASSPHRASE secret before it is stored.
+#   - Nothing from the database is printed in the log.
+#
+# Needs two repository secrets: SUPABASE_DB_URL (already set for the Database workflow) and
+# BACKUP_PASSPHRASE (a long random passphrase, also kept somewhere safe offline by two officials).
+# Restore steps: docs/BACKUP-AND-RESTORE.md
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 22 * * *" # 01:17 Nairobi time, every night
+  workflow_dispatch:
+
+concurrency: database-backup
+
+jobs:
+  backup:
+    if: github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check the secrets are set
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then echo "::error::Add the SUPABASE_DB_URL secret."; exit 1; fi
+          if [ ${#BACKUP_PASSPHRASE} -lt 20 ]; then echo "::error::Add a BACKUP_PASSPHRASE secret of at least 20 characters."; exit 1; fi
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Dump the database
+        run: |
+          mkdir backup
+          supabase db dump --yes --remote="$SUPABASE_DB_URL" --role-only -f backup/roles.sql
+          supabase db dump --yes --remote="$SUPABASE_DB_URL" -f backup/schema.sql
+          supabase db dump --yes --remote="$SUPABASE_DB_URL" --data-only --use-copy -f backup/data.sql
+          for f in roles schema data; do test -s "backup/$f.sql" || { echo "::error::$f.sql is empty"; exit 1; }; done
+      - name: Pack and encrypt
+        run: |
+          stamp=$(date -u +%Y-%m-%d)
+          tar -czf "menyenya-db-$stamp.tar.gz" -C backup .
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 3 --symmetric --cipher-algo AES256 \
+            -o "menyenya-db-$stamp.tar.gz.gpg" "menyenya-db-$stamp.tar.gz" 3<<<"$BACKUP_PASSPHRASE"
+          rm -rf backup "menyenya-db-$stamp.tar.gz"
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          echo "Encrypted backup: $(du -h "menyenya-db-$stamp.tar.gz.gpg" | cut -f1)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: menyenya-db-${{ env.STAMP }}
+          path: menyenya-db-${{ env.STAMP }}.tar.gz.gpg
+          retention-days: 30
+          if-no-files-found: error

@@ -16,25 +16,39 @@ export async function freshDatabase() {
       throw new Error(`Migration ${file} failed: ${(e as Error).message}`);
     }
   }
+  // Test-only: officials given a role have accepted the undertaking, unless a test sets
+  // test.no_undertaking to 'on' (see the officials' security tests).
+  await db.exec(`
+    create function public.test_accept_undertaking() returns trigger language plpgsql security definer set search_path = '' as $f$
+    begin
+      if coalesce(current_setting('test.no_undertaking', true), '') <> 'on' and not exists (
+           select 1 from public.member_declarations where person_id = new.person_id and kind = 'official_undertaking') then
+        insert into public.member_declarations (person_id, kind, wording_version)
+        values (new.person_id, 'official_undertaking', public.official_undertaking_version());
+      end if;
+      return new;
+    end $f$;
+    create trigger test_accept_undertaking after insert on public.role_assignments
+      for each row execute function public.test_accept_undertaking();`);
   return db;
 }
 
 export type Db = Awaited<ReturnType<typeof freshDatabase>>;
 
 /** Run queries as a visitor, a signed-in user, or the database owner. */
-export async function as<T>(db: Db, who: "anon" | { user: string } | "owner", fn: () => Promise<T>): Promise<T> {
+export async function as<T>(db: Db, who: "anon" | { user: string; aal?: "aal1" | "aal2" } | "owner", fn: () => Promise<T>): Promise<T> {
   if (who === "owner") {
     await db.exec("reset role; select set_config('request.jwt.claim.sub', '', false);");
   } else if (who === "anon") {
     await db.exec("set role anon; select set_config('request.jwt.claim.sub', '', false);");
   } else {
-    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [who.user]);
+    await db.query("select set_config('request.jwt.claim.sub', $1, false), set_config('request.jwt.claim.aal', $2, false)", [who.user, who.aal ?? ""]);
     await db.exec("set role authenticated;");
   }
   try {
     return await fn();
   } finally {
-    await db.exec("reset role; select set_config('request.jwt.claim.sub', '', false);");
+    await db.exec("reset role; select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.aal', '', false);");
   }
 }
 
@@ -59,10 +73,16 @@ export async function personFor(db: Db, userId: string) {
   return r.rows[0]?.id;
 }
 
-export async function assignRole(db: Db, personId: string, roleKey: string, scope = "association", scopeId: string | null = null) {
-  await db.query(
-    `insert into public.role_assignments (person_id, role_id, scope_type, scope_id)
-     values ($1, (select id from public.roles where key = $2), $3, $4)`,
-    [personId, roleKey, scope, scopeId],
-  );
+/** Give a role. Officials have accepted the undertaking unless `undertaking: false`. */
+export async function assignRole(db: Db, personId: string, roleKey: string, scope = "association", scopeId: string | null = null, opts: { undertaking?: boolean } = {}) {
+  if (opts.undertaking === false) await db.exec("select set_config('test.no_undertaking', 'on', false)");
+  try {
+    await db.query(
+      `insert into public.role_assignments (person_id, role_id, scope_type, scope_id)
+       values ($1, (select id from public.roles where key = $2), $3, $4)`,
+      [personId, roleKey, scope, scopeId],
+    );
+  } finally {
+    await db.exec("select set_config('test.no_undertaking', '', false)");
+  }
 }

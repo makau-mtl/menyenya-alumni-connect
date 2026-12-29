@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState } from "react";
 import { useToastResult } from "@/components/use-toast-result";
-import { assignRole, saveFeeSettings, saveMemberSettings } from "@/app/admin/actions";
+import { assignRole, saveFeeSettings, saveMemberSettings, setOfficialsTwoStep } from "@/app/admin/actions";
 import { Field, buttonClass, inputClass } from "@/components/ui";
 import { useState } from "react";
 
@@ -154,6 +154,62 @@ export function FeeSettingsForm({ s }: { s: FeeSettings }) {
       </fieldset>
       <Save pending={pending} state={state} label="Save fee settings" />
     </form>
+  );
+}
+
+export type OfficialRow = { name: string; roles: string; undertakingAcceptedAt: string | null; twoStep: boolean };
+
+export function OfficialsSecurity({ required, officials, signedInWithTwoStep }: { required: boolean; officials: OfficialRow[]; signedInWithTwoStep: boolean }) {
+  const [state, action, pending] = useActionState(setOfficialsTwoStep, null);
+  const notReady = officials.filter((o) => !o.twoStep).length;
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[32rem] text-left text-sm">
+          <thead>
+            <tr className="border-b border-line">
+              <th className="py-2 pr-4">Official</th>
+              <th className="py-2 pr-4">Role</th>
+              <th className="py-2 pr-4">Undertaking</th>
+              <th className="py-2">Two-step sign-in</th>
+            </tr>
+          </thead>
+          <tbody>
+            {officials.map((o) => (
+              <tr key={o.name + o.roles} className="border-b border-line last:border-0">
+                <td className="py-2 pr-4 font-semibold">{o.name}</td>
+                <td className="py-2 pr-4">{o.roles}</td>
+                <td className="py-2 pr-4">{o.undertakingAcceptedAt ? `Accepted ${new Date(o.undertakingAcceptedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : <span className="text-alert">Not yet</span>}</td>
+                <td className="py-2">{o.twoStep ? "Set up" : <span className="text-alert">Not yet</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          startTransition(() => action(new FormData(e.currentTarget)));
+        }}
+        className="flex flex-col gap-3"
+      >
+        <input type="hidden" name="enabled" value={required ? "false" : "true"} />
+        <p>
+          <strong>Two-step sign-in is {required ? "required" : "not required yet"} for officials.</strong>{" "}
+          {required
+            ? "Officials enter a code from their authenticator app after their password before their role works."
+            : notReady
+              ? `${notReady} ${notReady === 1 ? "official hasn't" : "officials haven't"} set it up yet. Once you switch it on, they'll be asked to set it up before their role works.`
+              : "Every official has set it up."}
+        </p>
+        {!required && !signedInWithTwoStep && (
+          <p className="text-sm text-ink-soft">
+            First set it up for your own account: <a href="/officials/setup?next=/admin/settings" className="font-semibold underline">set up two-step sign-in</a>.
+          </p>
+        )}
+        <Save pending={pending} state={state} label={required ? "Stop requiring two-step sign-in" : "Require two-step sign-in for all officials"} />
+      </form>
+    </div>
   );
 }
 

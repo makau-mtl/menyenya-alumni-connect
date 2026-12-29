@@ -69,3 +69,15 @@ duplicate flags, any membership fee, and the queued welcome email. Member photos
 Members choose a category (`member_categories`: Ordinary, Young, Life; Associate and Honorary open after
 the AGM). The last step records three declarations in `member_declarations` with their wording version.
 Fees, the founding cap (`founding_places_left()`) and membership dates are set in Admin → Settings.
+
+## Officials
+
+An official role works only after the officials' undertaking is accepted (`/officials/setup`), and,
+when Admin → Settings → Officials' security requires it, after a two-step sign-in (Supabase Auth TOTP).
+Both are checked in `has_role()` (`official_ready()`), so every access rule applies them. To change
+the undertaking's wording, edit `src/content/official-undertaking.ts` and raise the version there and
+in `official_undertaking_version()` (new migration); every official then accepts again.
+
+## Backups
+
+Nightly encrypted backups and a keep-alive run as GitHub workflows. See `docs/BACKUP-AND-RESTORE.md`.
